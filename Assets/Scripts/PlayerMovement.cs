@@ -19,11 +19,17 @@ public class PlayerMovement : MonoBehaviour
 
     private bool isDead = false;
 
+    [Header("Animasyon Sistemi")]
+    private Animator anim; // Alt objedeki Animator'ý tutacak deðiþken
+
     void Start()
     {
         currentStamina = maxStamina;
         staminaSlider.maxValue = maxStamina;
         staminaSlider.value = currentStamina;
+
+        // Kapsülün içindeki (alt objedeki) karakterin Animator'ýný otomatik bulur
+        anim = GetComponentInChildren<Animator>();
     }
 
     void Update()
@@ -62,6 +68,42 @@ public class PlayerMovement : MonoBehaviour
         {
             isDead = true;
             Debug.Log("Karanlýk sular seni yuttu... ÖLDÜN!");
+        }
+    }
+
+    // --- FÝZÝK VE ANÝMASYON GEÇÝÞLERÝ ---
+
+    // Karakter bir þeye çarptýðýnda/bastýðýnda çalýþýr
+    // Karakter bir þeye çarptýðýnda çalýþýr
+    void OnCollisionEnter(Collision collision)
+    {
+        // Þart aramaksýzýn çarptýðý HER ÞEYÝN adýný ve etiketini konsola yazdýracak:
+        Debug.Log("FÝZÝKSEL TEMAS! Çarptýðým Obje: " + collision.gameObject.name + " --- Etiketi: " + collision.gameObject.tag);
+
+        // Eðer bastýðýmýz þeyin etiketi "Kara" ise
+        if (collision.gameObject.CompareTag("Kara"))
+        {
+            Debug.Log("KARA ETÝKETÝNE DEÐDÝM! Animasyon deðiþmeli.");
+            if (anim != null)
+            {
+                anim.SetBool("KaradaMi", true);
+            }
+        }
+    }
+
+    // Karakter bir þeyden ayrýldýðýnda çalýþýr
+    void OnCollisionExit(Collision collision)
+    {
+        // Karadan ayaðýmýzý kesersek (tekrar suya düþersek)
+        if (collision.gameObject.CompareTag("Kara"))
+        {
+           
+            if (anim != null)
+            {
+                anim.SetBool("KaradaMi", false); // Yüzmeye dön
+               
+            }
+          
         }
     }
 }
