@@ -6,6 +6,9 @@ public class PlayerMovement : MonoBehaviour
     [Header("Hareket Ayarlari")]
     public float speed = 5.0f;
 
+    [Header("Mobil Kontroller")]
+    public Joystick moveJoystick; // YENÝ: Ekrana eklediðimiz joystick'i buraya baðlayacaðýz
+
     [Header("Stamina Sistemi")]
     public Slider staminaSlider;
     public float maxStamina = 100f;
@@ -33,6 +36,8 @@ public class PlayerMovement : MonoBehaviour
         staminaSlider.maxValue = maxStamina;
         staminaSlider.value = currentStamina;
         anim = GetComponentInChildren<Animator>();
+
+        // Karakterin vücudu (Dönecek olan asýl kýsým)
         karakterModeli = transform.GetChild(0);
         rb = GetComponent<Rigidbody>();
     }
@@ -49,8 +54,11 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
-        float x = Input.GetAxis("Horizontal");
-        float z = Input.GetAxis("Vertical");
+        // YENÝ: Klavye (WASD) yerine Joystick'ten gelen verileri okuyoruz
+        float x = moveJoystick.Horizontal;
+        float z = moveJoystick.Vertical;
+
+        // Ana obje (ve kamera) dönmeden sadece ileri/geri/saða/sola kayar
         rb.linearVelocity = new Vector3(x * speed, rb.linearVelocity.y, z * speed);
     }
 
@@ -61,16 +69,26 @@ public class PlayerMovement : MonoBehaviour
 
         bool karada = transform.position.z >= karaSiniri;
 
-        float x = Input.GetAxis("Horizontal");
-        float z = Input.GetAxis("Vertical");
+        // YENÝ: Dönüþ matematiði için de klavyeyi iptal edip Joystick verilerini alýyoruz
+        float x = moveJoystick.Horizontal;
+        float z = moveJoystick.Vertical;
         Vector3 move = new Vector3(x, 0, z);
 
-        if (karada && move.magnitude > 0.1f)
+        // --- YENÝ DÖNÜÞ SÝSTEMÝ (Hem Denizde Hem Karada) ---
+        // Eðer oyuncu joystick'i itiyorsa (hareket varsa)
+        if (move.magnitude > 0.1f)
         {
-            Quaternion hedefRotasyon = Quaternion.LookRotation(move);
-            karakterModeli.rotation = Quaternion.Slerp(
-                karakterModeli.rotation, hedefRotasyon, 8f * Time.deltaTime);
+            // Joystick'in itildiði yöne göre hedeflenen açýyý (derece olarak) bul
+            float hedefAci = Mathf.Atan2(move.x, move.z) * Mathf.Rad2Deg;
+
+            // Hedef rotasyonu sadece Y ekseni etrafýnda dönecek þekilde ayarla
+            Quaternion hedefRotasyon = Quaternion.Euler(0f, hedefAci, 0f);
+
+            // Slerp yerine RotateTowards kullanýyoruz. Hedefe ulaþtýðýnda zýmba gibi kilitlenir.
+            karakterModeli.localRotation = Quaternion.RotateTowards(
+                karakterModeli.localRotation, hedefRotasyon, 200f * Time.deltaTime);
         }
+        // ----------------------------------------------------
 
         if (anim != null)
         {
