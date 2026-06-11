@@ -125,6 +125,8 @@ public class PlayerMovement : MonoBehaviour
         if (currentStamina <= 0)
         {
             isDead = true;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
             Debug.Log("Karanlik sular seni yuttu... OLDUN!");
         }
     }
