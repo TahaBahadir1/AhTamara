@@ -7,7 +7,7 @@ public class PlayerMovement : MonoBehaviour
     public float speed = 5.0f;
 
     [Header("Mobil Kontroller")]
-    public Joystick moveJoystick; // YENÝ: Ekrana eklediðimiz joystick'i buraya baðlayacaðýz
+    public Joystick moveJoystick;
 
     [Header("Stamina Sistemi")]
     public Slider staminaSlider;
@@ -23,6 +23,13 @@ public class PlayerMovement : MonoBehaviour
     [Header("Kara-Deniz Siniri")]
     public float karaSiniri = 30f;
 
+    [Header("Ses Efektleri")]
+    public AudioClip hasarSesi;       // Damage Grunt
+    public AudioClip yuzmeSesi;       // Water Splash
+    private AudioSource audioSource;
+    private AudioSource yuzmeAudioSource;
+    private bool yuzuyor = false;
+
     private bool isDead = false;
     private Animator anim;
     private Transform karakterModeli;
@@ -30,23 +37,37 @@ public class PlayerMovement : MonoBehaviour
     private bool kayaCarpti = false;
     private float carpmaZamani = 0f;
 
+    [Header("Oyun Yonetici")]
+    public OyunYonetici oyunYonetici;
+    private bool kazandi = false;
+    private float karadaZaman = 0f;
+
     void Start()
     {
         currentStamina = maxStamina;
         staminaSlider.maxValue = maxStamina;
         staminaSlider.value = currentStamina;
         anim = GetComponentInChildren<Animator>();
-
-        // Karakterin vücudu (Dönecek olan asýl kýsým)
         karakterModeli = transform.GetChild(0);
         rb = GetComponent<Rigidbody>();
+
+        // Hasar sesi icin AudioSource
+        audioSource = gameObject.AddComponent<AudioSource>();
+        audioSource.playOnAwake = false;
+
+        // Yuzme sesi icin ayri AudioSource (loop)
+        yuzmeAudioSource = gameObject.AddComponent<AudioSource>();
+        yuzmeAudioSource.playOnAwake = false;
+        yuzmeAudioSource.loop = true;
+        yuzmeAudioSource.volume = 0.4f;
+        if (yuzmeSesi != null)
+            yuzmeAudioSource.clip = yuzmeSesi;
     }
 
     void FixedUpdate()
     {
         if (isDead) return;
 
-        // Kayaya carptiysa hareket etme
         if (kayaCarpti)
         {
             if (Time.time - carpmaZamani > 0.7f)
@@ -54,11 +75,8 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
-        // YENÝ: Klavye (WASD) yerine Joystick'ten gelen verileri okuyoruz
         float x = moveJoystick.Horizontal;
         float z = moveJoystick.Vertical;
-
-        // Ana obje (ve kamera) dönmeden sadece ileri/geri/saða/sola kayar
         rb.linearVelocity = new Vector3(x * speed, rb.linearVelocity.y, z * speed);
     }
 
@@ -69,26 +87,32 @@ public class PlayerMovement : MonoBehaviour
 
         bool karada = transform.position.z >= karaSiniri;
 
-        // YENÝ: Dönüþ matematiði için de klavyeyi iptal edip Joystick verilerini alýyoruz
         float x = moveJoystick.Horizontal;
         float z = moveJoystick.Vertical;
         Vector3 move = new Vector3(x, 0, z);
 
-        // --- YENÝ DÖNÜÞ SÝSTEMÝ (Hem Denizde Hem Karada) ---
-        // Eðer oyuncu joystick'i itiyorsa (hareket varsa)
+        // Yuzme sesi kontrolu
+        bool hareketVar = move.magnitude > 0.1f && !karada;
+        if (hareketVar && !yuzuyor)
+        {
+            yuzuyor = true;
+            if (yuzmeSesi != null && !yuzmeAudioSource.isPlaying)
+                yuzmeAudioSource.Play();
+        }
+        else if (!hareketVar && yuzuyor)
+        {
+            yuzuyor = false;
+            yuzmeAudioSource.Stop();
+        }
+
+        // Donus sistemi
         if (move.magnitude > 0.1f)
         {
-            // Joystick'in itildiði yöne göre hedeflenen açýyý (derece olarak) bul
             float hedefAci = Mathf.Atan2(move.x, move.z) * Mathf.Rad2Deg;
-
-            // Hedef rotasyonu sadece Y ekseni etrafýnda dönecek þekilde ayarla
             Quaternion hedefRotasyon = Quaternion.Euler(0f, hedefAci, 0f);
-
-            // Slerp yerine RotateTowards kullanýyoruz. Hedefe ulaþtýðýnda zýmba gibi kilitlenir.
             karakterModeli.localRotation = Quaternion.RotateTowards(
                 karakterModeli.localRotation, hedefRotasyon, 200f * Time.deltaTime);
         }
-        // ----------------------------------------------------
 
         if (anim != null)
         {
@@ -98,6 +122,18 @@ public class PlayerMovement : MonoBehaviour
                 Vector3 pos = transform.position;
                 pos.y = 8f;
                 transform.position = pos;
+
+                // Karada 2 saniye yuruyunce kazan
+                if (!kazandi)
+                {
+                    karadaZaman += Time.deltaTime;
+                    if (karadaZaman >= 2f)
+                    {
+                        kazandi = true;
+                        isDead = true; // Hareketi durdur
+                        oyunYonetici.KazanmaEkraniGoster();
+                    }
+                }
             }
         }
 
@@ -127,11 +163,18 @@ public class PlayerMovement : MonoBehaviour
             isDead = true;
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
-            Debug.Log("Karanlik sular seni yuttu... OLDUN!");
+            yuzmeAudioSource.Stop();
+            oyunYonetici.OlumEkraniGoster();
         }
     }
 
-    // Kayaya ilk carpisma
+    // Hasar sesi calan yardimci metod
+    public void HasarSesiCal()
+    {
+        if (hasarSesi != null)
+            audioSource.PlayOneShot(hasarSesi);
+    }
+
     void OnCollisionEnter(Collision collision)
     {
         if (isDead) return;
@@ -142,11 +185,11 @@ public class PlayerMovement : MonoBehaviour
             carpmaZamani = Time.time;
             Vector3 geri = (transform.position - collision.transform.position).normalized;
             rb.linearVelocity = geri * 10f;
+            HasarSesiCal();
             Debug.Log("KAYAYA CARPTIN! Can: " + currentStamina);
         }
     }
 
-    // Kaya icindeyken surekli geri it
     void OnCollisionStay(Collision collision)
     {
         if (isDead) return;

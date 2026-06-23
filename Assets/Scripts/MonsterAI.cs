@@ -21,12 +21,25 @@ public class MonsterAI : MonoBehaviour
     [Header("Su Seviyesi")]
     public float suSeviyesi = -1f;
 
+    [Header("Ses Efektleri")]
+    public AudioClip saldiriSesi;     // Fleshy Anger
+    public AudioClip kukremeSesi;     // Growls Roars
+    public float kukremeBekleme = 8f; // Kac saniyede bir kukrer
+    private AudioSource audioSource;
+    private float sonKukremeZamani = 0f;
+    private bool ilkKukreme = true;
+
     private float sonSaldiriZamani = 0f;
 
     void Start()
     {
         playerMovement = player.GetComponent<PlayerMovement>();
         playerRb = player.GetComponent<Rigidbody>();
+
+        audioSource = gameObject.AddComponent<AudioSource>();
+        audioSource.playOnAwake = false;
+        audioSource.spatialBlend = 0.7f; // Yakinlastikca ses artar
+        audioSource.maxDistance = 50f;
     }
 
     void Update()
@@ -34,7 +47,7 @@ public class MonsterAI : MonoBehaviour
         if (player == null) return;
         if (playerMovement.currentStamina <= 0) return;
 
-        // Y sabit tut (gomulmesin)
+        // Y sabit tut
         Vector3 sabitPoz = transform.position;
         sabitPoz.y = suSeviyesi;
         transform.position = sabitPoz;
@@ -46,6 +59,13 @@ public class MonsterAI : MonoBehaviour
 
         if (mesafe <= algiMesafesi)
         {
+            // Ilk gorunce kukre!
+            if (ilkKukreme)
+            {
+                ilkKukreme = false;
+                KukremeSesiCal();
+            }
+
             Vector3 yon = fark.normalized;
 
             // Hareket et
@@ -61,6 +81,12 @@ public class MonsterAI : MonoBehaviour
                     transform.rotation, hedefBakis, donusHizi * Time.deltaTime);
             }
 
+            // Ara ara kukre
+            if (Time.time - sonKukremeZamani > kukremeBekleme)
+            {
+                KukremeSesiCal();
+            }
+
             // Saldiri
             if (mesafe <= saldiriMesafesi &&
                 Time.time - sonSaldiriZamani > saldiriBekleme)
@@ -70,11 +96,26 @@ public class MonsterAI : MonoBehaviour
         }
     }
 
+    void KukremeSesiCal()
+    {
+        sonKukremeZamani = Time.time;
+        if (kukremeSesi != null)
+            audioSource.PlayOneShot(kukremeSesi);
+    }
+
     void Saldir(Vector3 saldiriYonu)
     {
         sonSaldiriZamani = Time.time;
         playerMovement.currentStamina -= saldiriHasari;
         playerRb.linearVelocity = saldiriYonu * geriFirlatmaGucu;
+
+        // Saldiri sesi (Fleshy Anger)
+        if (saldiriSesi != null)
+            audioSource.PlayOneShot(saldiriSesi);
+
+        // Oyuncuda hasar sesi
+        playerMovement.HasarSesiCal();
+
         Debug.Log("CANAVAR SALDIRDI! Can: " + playerMovement.currentStamina);
     }
 }
